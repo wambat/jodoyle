@@ -1,5 +1,5 @@
 (require
   '[clojure.test :as t]
-  '[odoyle.rules-test])
+  '[jodoyle.core-test])
 
-(t/run-tests 'odoyle.rules-test)
+(t/run-tests 'jodoyle.core-test)

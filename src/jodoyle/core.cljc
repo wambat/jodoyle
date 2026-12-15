@@ -1,10 +1,12 @@
-(ns odoyle.rules
+(ns jodoyle.core
   (:require #?@(:jank [] :default [[clojure.spec.alpha :as s]
                                    [expound.alpha :as expound]])
             [clojure.string :as str])
   #?(:cljs
-      (:require-macros [odoyle.rules :refer [ruleset]]))
+      (:require-macros [jodoyle.core :refer [ruleset]]))
   (:refer-clojure :exclude [reset! contains?]))
+
+(def version "0.1.0")
 
 ;; parsing
 
@@ -31,20 +33,20 @@
 
 (s/def ::rules (s/map-of qualified-keyword? ::rule))
 
-(s/def :odoyle.rules.dynamic-rule/what (s/+ (s/spec ::what-tuple)))
-(s/def :odoyle.rules.dynamic-rule/when fn?)
-(s/def :odoyle.rules.dynamic-rule/then fn?)
-(s/def :odoyle.rules.dynamic-rule/then-finally fn?)
-(s/def ::dynamic-rule (s/keys :opt-un [:odoyle.rules.dynamic-rule/what
-                                       :odoyle.rules.dynamic-rule/when
-                                       :odoyle.rules.dynamic-rule/then
-                                       :odoyle.rules.dynamic-rule/then-finally]))
+(s/def :jodoyle.core.dynamic-rule/what (s/+ (s/spec ::what-tuple)))
+(s/def :jodoyle.core.dynamic-rule/when fn?)
+(s/def :jodoyle.core.dynamic-rule/then fn?)
+(s/def :jodoyle.core.dynamic-rule/then-finally fn?)
+(s/def ::dynamic-rule (s/keys :opt-un [:jodoyle.core.dynamic-rule/what
+                                       :jodoyle.core.dynamic-rule/when
+                                       :jodoyle.core.dynamic-rule/then
+                                       :jodoyle.core.dynamic-rule/then-finally]))
 
-(s/def :odoyle.rules.wrap-rule/what fn?)
-(s/def ::wrap-rule (s/keys :opt-un [:odoyle.rules.wrap-rule/what
-                                    :odoyle.rules.dynamic-rule/when
-                                    :odoyle.rules.dynamic-rule/then
-                                    :odoyle.rules.dynamic-rule/then-finally]))
+(s/def :jodoyle.core.wrap-rule/what fn?)
+(s/def ::wrap-rule (s/keys :opt-un [:jodoyle.core.wrap-rule/what
+                                    :jodoyle.core.dynamic-rule/when
+                                    :jodoyle.core.dynamic-rule/then
+                                    :jodoyle.core.dynamic-rule/then-finally]))
 (defn parse [spec content]
   (let [res (s/conform spec content)]
     (if (= :clojure.spec.alpha/invalid res)
@@ -944,7 +946,7 @@ This is no longer necessary, because it is accessible via `match` directly."}
                        {})))
      (throw (ex-info (str "Couldn't find spec with name " attr \newline
                           "If you don't want o'doyle to require specs for attributes, call" \newline
-                          "(clojure.spec.test.alpha/unstrument 'odoyle.rules/insert)" \newline)
+                          "(clojure.spec.test.alpha/unstrument 'jodoyle.core/insert)" \newline)
                      {})))))
 
 (def ^:private insert-conformer

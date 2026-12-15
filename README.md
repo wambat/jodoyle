@@ -1,16 +1,48 @@
-[![Clojars Project](https://img.shields.io/clojars/v/net.sekao/odoyle-rules.svg)](https://clojars.org/net.sekao/odoyle-rules)
+# JODoyle 0.1.0
 
-[Jank port · Документация на русском](JANK.ru.md)
+A Rete rules engine for Jank and Clojure, derived from
+[O’Doyle Rules](https://github.com/oakes/odoyle-rules).
+[Русская документация](JANK.ru.md) · [Release notes](CHANGELOG.md)
 
-<p align="center">
-  <a href="https://www.youtube.com/watch?v=sz_LTHhIGsc"><img src="odoylerules.jpg" width="175" ></a>
-</p>
+## Use from another Jank project
 
-O'Doyle does indeed rule. And you will, too, when you use O'Doyle Rules, a rules engine for Clojure and ClojureScript. Stop being one of those jabronis that don't rule things. When I was a kid in Virginia our teacher tried to teach us the names of cities in our state by letting us be the "rulers" of them. My buddy Roger said he ruled Richmond. I said I ruled Chicago because I was a Bulls fan and didn't understand geography. I don't recall why I'm telling you this.
+With a sibling checkout, put this in your application's `deps.edn`.
+
+```clojure
+{:paths ["src"]
+ :deps {jodoyle/jodoyle {:local/root "../jodoyle"}}}
+```
+
+To pin a release, replace the local coordinate with a Git URL and the full
+commit SHA from `git -C ../jodoyle rev-parse 'v0.1.0^{commit}'`.
+Substitute your absolute repository path and SHA below. A Git server URL
+works once the same release has been pushed there.
+
+```clojure
+{:paths ["src"]
+ :deps {jodoyle/jodoyle {:git/url "file:///absolute/path/to/jodoyle"
+                         :git/tag "v0.1.0"
+                         :git/sha "<full-commit-sha>"}}}
+```
+
+Use `(require '[jodoyle.core :as jo])` in your application.
+The [example](examples/consumer/src/main.jank) uses two rules to apply a discount.
+From the application directory, resolve dependencies with Clojure CLI and run Jank.
+
+```sh
+jank --module-path "$(clojure -Spath)" run src/main.jank
+```
+
+To try the included example, run the command in `examples/consumer`.
+To test both dependency forms from a temporary project, run
+`sh scripts/check-consumer.sh v0.1.0` from a tagged checkout.
+
+The tutorial below adapts the upstream documentation. Jank uses its own
+rule parser. The Spec integration section applies to Clojure.
 
 ## Documentation
 
-* [API docs](https://oakes.github.io/odoyle-rules/)
+* [Upstream API docs](https://oakes.github.io/odoyle-rules/)
 * See real uses of O'Doyle:
   * [Dungeon Crawler](https://github.com/oakes/play-cljc-examples/tree/master/dungeon-crawler), a game (see [this file](https://github.com/oakes/play-cljc-examples/blob/master/dungeon-crawler/src/dungeon_crawler/session.cljc))
   * [Paravim](https://github.com/oakes/Paravim), a text editor (see [this file](https://github.com/oakes/Paravim/blob/master/src/paravim/session.cljc))
@@ -58,7 +90,7 @@ The design of O'Doyle is almost a carbon copy of my Nim rules engine, [pararules
 Let's start by just making a rule that prints out a timestamp whenever it updates:
 
 ```clj
-(require '[odoyle.rules :as o])
+(require '[jodoyle.core :as o])
 
 (def rules
   (o/ruleset
@@ -634,7 +666,7 @@ should satisfy
 
 Note that as of the latest version, O'Doyle will throw an error if spec is instrumented and you try to insert an attribute that doesn't have a corresponding spec defined. Even if you are lazy and define all your specs as `any?`, this can still help to prevent typos, including the common mistake of inserting attributes with the wrong namespace qualification.
 
-If you do *not* want O'Doyle to force attributes to all have specs defined, just call `(clojure.spec.test.alpha/unstrument 'odoyle.rules/insert)` after your `instrument` call.
+If you do *not* want O'Doyle to force attributes to all have specs defined, just call `(clojure.spec.test.alpha/unstrument 'jodoyle.core/insert)` after your `instrument` call.
 
 ## Debugging
 
@@ -732,7 +764,7 @@ For example, you may want to create getter rules for a variety of different thin
 * Install [the Clojure CLI tool](https://clojure.org/guides/getting_started#_clojure_installer_and_cli_tools)
 * To run the examples in this README: `clj -M:dev`
 * To run the tests: `clj -M:test`
-* To compare O’Doyle on Jank and the JVM, run `jank --module-path src:bench-src run compare.cljc` and `clojure -M:compare` separately. Each prints median times in milliseconds after two warm-ups.
+* To compare JODoyle on Jank and the JVM, run `jank --module-path src:bench-src run compare.cljc` and `clojure -M:compare` separately. Each prints median times in milliseconds after two warm-ups.
 * To run a benchmark: `clj -M:bench dungeon`
 * To install the release version: `clj -M:prod install`
 

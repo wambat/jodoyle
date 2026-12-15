@@ -1,5 +1,5 @@
 (ns todos.odoyle-alt
-  (:require [odoyle.rules :as o]
+  (:require [jodoyle.core :as o]
             [todos.core :as core]))
 
 (def rules

@@ -1,6 +1,6 @@
 (require '[clojure.test :as t]
-         '[odoyle.rules-test])
+         '[jodoyle.core-test])
 
-(let [result (t/run-tests 'odoyle.rules-test)]
+(let [result (t/run-tests 'jodoyle.core-test)]
   (when-not (t/successful? result)
-    (throw (ex-info "O'Doyle tests failed" result))))
+    (throw (ex-info "JODoyle tests failed" result))))

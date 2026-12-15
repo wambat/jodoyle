@@ -88,7 +88,7 @@ First, we need to create some kind of "index" that allows us to easily map ids t
 We can do this by creating a derived fact. Here's one way to do it:
 
 ```clojure
-(require '[odoyle.rules :as o])
+(require '[jodoyle.core :as o])
 
 (def rules
   (o/ruleset

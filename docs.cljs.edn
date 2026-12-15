@@ -1,4 +1,4 @@
-^{:open-url "http://localhost:5000/cljs/odoyle.rules"
+^{:open-url "http://localhost:5000/cljs/jodoyle.core"
   :clean-outputs true
   ;; don't watch docs-src or figwheel will get into an infinite loop
   :watch-dirs ["src"]}

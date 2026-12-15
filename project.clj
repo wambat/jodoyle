@@ -1,6 +1,5 @@
-(defproject net.sekao/odoyle-rules "1.3.1"
-  :url "https://github.com/oakes/odoyle-rules"
-  :description "A rules engine for Clojure(Script)"
+(defproject jodoyle/jodoyle "0.1.0"
+  :description "A Rete rules engine for Jank and Clojure"
   :license {:name "Public Domain"
             :url "http://unlicense.org/UNLICENSE"}
   :repositories [["clojars" {:url "https://clojars.org/repo"

@@ -1,4 +1,4 @@
-(require '[odoyle.rules :as o])
+(require '[jodoyle.core :as o])
 
 ;; Time insertion separately from compilation, rule registration and data setup.
 (defn measure [label session attr n]

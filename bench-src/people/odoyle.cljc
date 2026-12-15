@@ -1,5 +1,5 @@
 (ns people.odoyle
-  (:require [odoyle.rules :as o]
+  (:require [jodoyle.core :as o]
             [people.core :as core]))
 
 (defn init []

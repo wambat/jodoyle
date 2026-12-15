@@ -1,4 +1,4 @@
-(require '[odoyle.rules :as o])
+(require '[jodoyle.core :as o])
 
 (defn check [expected actual]
   (when-not (= expected actual)

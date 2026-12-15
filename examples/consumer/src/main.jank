@@ -1,0 +1,21 @@
+(require '[jodoyle.core :as jo])
+
+(def rules
+  (jo/ruleset
+    {:shop/discount
+     [:what [id :order/total total]
+      :when (>= total 1000)
+      :then (jo/insert! id :order/discount 10)]
+     :shop/result
+     [:what [id :order/discount percent]]}))
+
+(def session
+  (-> (reduce jo/add-rule (jo/->session) rules)
+      (jo/insert 1 :order/total 1500)
+      (jo/insert 2 :order/total 500)
+      jo/fire-rules))
+
+(def discounts (jo/query-all session :shop/result))
+(when-not (= [{:id 1 :percent 10}] discounts)
+  (throw (ex-info "Unexpected discounts" {:actual discounts})))
+(println "JODoyle" jo/version discounts)

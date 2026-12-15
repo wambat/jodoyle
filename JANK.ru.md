@@ -1,8 +1,50 @@
-# O’Doyle Rules на Jank
+# JODoyle 0.1.0
+
+## Подключение из другого проекта
+
+Для разработки разместите JODoyle рядом с приложением и добавьте зависимость
+в файл `deps.edn` приложения.
+
+```clojure
+{:paths ["src"]
+ :deps {jodoyle/jodoyle {:local/root "../jodoyle"}}}
+```
+
+Для фиксированной версии получите SHA коммита командой
+`git -C ../jodoyle rev-parse 'v0.1.0^{commit}'`. В следующем примере замените
+абсолютный путь и SHA своими значениями. Для работы на других машинах
+укажите URL репозитория, где опубликованы коммит и тег JODoyle.
+
+```clojure
+{:paths ["src"]
+ :deps {jodoyle/jodoyle {:git/url "file:///путь/к/jodoyle"
+                         :git/tag "v0.1.0"
+                         :git/sha "<полный-SHA-коммита>"}}}
+```
+
+Импортируйте библиотеку в `src/main.jank`. При переходе со старого порта
+замените `odoyle.rules` на `jodoyle.core`. Псевдоним можно сохранить.
+
+```clojure
+(require '[jodoyle.core :as jo])
+(println jo/version)
+```
+
+Clojure CLI вычисляет пути зависимостей, а Jank запускает приложение.
+Выполните из каталога приложения, где находится `deps.edn`.
+
+```sh
+jank --module-path "$(clojure -Spath)" run src/main.jank
+```
+
+[Готовый проект](examples/consumer/src/main.jank) можно запустить этой
+командой из `examples/consumer`. Для проверки обеих форм подключения
+из отдельной папки запустите `sh scripts/check-consumer.sh v0.1.0`
+из корня репозитория с тегом релиза.
 
 ## Запуск тестов
 
-Из корня репозитория запустите [полный набор тестов](test/odoyle/rules_test.cljc) на Jank 0.1-alpha.
+Из корня репозитория запустите [полный набор тестов](test/jodoyle/core_test.cljc) на Jank 0.1-alpha.
 
 ```sh
 jank --module-path src:test run test.jank
@@ -10,15 +52,15 @@ jank --module-path src:test run test.jank
 
 Команда запускает 37 тестов со 107 проверками и возвращает ненулевой код при сбое. Для запуска тех же тестов на JVM используйте `clojure -M:test`.
 
-[Короткие примеры с проверками](test/odoyle/smoke.jank) запускаются отдельно.
+[Короткие примеры с проверками](test/jodoyle/smoke.jank) запускаются отдельно.
 
 ```sh
-jank --module-path src run test/odoyle/smoke.jank
+jank --module-path src run test/jodoyle/smoke.jank
 ```
 
 ## Путь факта через движок
 
-В [odoyle.rules](src/odoyle/rules.cljc) используется инкрементальная сеть сопоставления Rete.
+В [jodoyle.core](src/jodoyle/core.cljc) используется инкрементальная сеть сопоставления Rete.
 
 1. Макрос `ruleset` разбирает блоки правила. Функция `->rule` позволяет собрать правило во время выполнения. В обоих случаях `add-rule` строит сеть из условий `:what`.
 2. Вызов `insert` добавляет тройку `[id attr value]`. Пара `[id attr]` уникальна, поэтому повторная вставка меняет значение. Альфа-узлы фильтруют факты по константам. Добавляйте правила до фактов, иначе движок отбросит факты, которые не подходят ни одному условию.
@@ -142,7 +184,7 @@ Boehm GC, для HotSpot — счётчик текущего потока. Ср�
 обратном порядке и отдельную контрольную пару исходной и итоговой сборок.
 В каждом процессе на нагрузку приходится два прогрева и три замера.
 Варианты накопительные. Перед сборкой каждого нового варианта запускались
-`test.jank`, `clojure -M:test` и `test/odoyle/smoke.jank`.
+`test.jank`, `clojure -M:test` и `test/jodoyle/smoke.jank`.
 
 | Вариант | Изменение относительно предыдущего |
 |---|---|

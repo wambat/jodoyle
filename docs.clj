@@ -3,6 +3,6 @@
   '[dynadoc.core :as dynadoc])
 
 (dynadoc/start {:port 5000
-                :exclusions '#{odoyle.rules/parse}})
+                :exclusions '#{jodoyle.core/parse}})
 
 (figwheel/-main "--build" "docs")

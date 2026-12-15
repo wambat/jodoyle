@@ -1,12 +1,12 @@
 (ns odoyle.examples
-  (:require [odoyle.rules :as o]
+  (:require [jodoyle.core :as o]
             [clojure.spec.alpha :as s]
             [clojure.spec.test.alpha :as st]
             dynadoc.core)
   (:require-macros [dynadoc.example :refer [defexamples]]))
 
 (st/instrument)
-(st/unstrument 'odoyle.rules/insert)
+(st/unstrument 'jodoyle.core/insert)
 
 (def rules
   (o/ruleset
@@ -24,7 +24,7 @@
       (o/insert 2 {:todo/text "Get a social life"
                    :todo/done false})))
 
-(defexamples odoyle.rules/insert
+(defexamples jodoyle.core/insert
   [{:doc "Insert facts separately"
     :with-focus [focus (-> session
                            (insert 1 :todo/text "Wash the car")
@@ -44,7 +44,7 @@
    (let [session odoyle.examples/empty-session]
      focus)])
 
-(defexamples odoyle.rules/query-all
+(defexamples jodoyle.core/query-all
   [{:doc "Query all the facts from the session"
     :with-focus [focus (query-all session)]}
    (let [session odoyle.examples/session]

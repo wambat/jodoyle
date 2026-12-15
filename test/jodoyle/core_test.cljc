@@ -1,10 +1,10 @@
-(ns odoyle.rules-test
+(ns jodoyle.core-test
   (:require [clojure.test :refer [deftest is]]
-            [odoyle.rules :as o]
+            [jodoyle.core :as o]
             #?@(:jank [] :default [[clojure.spec.test.alpha :as st]])))
 
 #?(:jank nil :default (st/instrument))
-#?(:jank nil :default (st/unstrument 'odoyle.rules/insert))
+#?(:jank nil :default (st/unstrument 'jodoyle.core/insert))
 
 (deftest num-of-conditions-not=-num-of-facts
   (-> (reduce o/add-rule (o/->session)

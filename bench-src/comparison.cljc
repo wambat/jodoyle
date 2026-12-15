@@ -5,7 +5,7 @@
             [dungeon-crawler.odoyle :as dungeon]
             [todos.odoyle :as todos]
             [todos.odoyle-alt :as alt]
-            [odoyle.rules :as o]
+            [jodoyle.core :as o]
             [people.odoyle :as people]))
 
 (defn now []

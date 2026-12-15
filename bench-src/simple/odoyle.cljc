@@ -1,5 +1,5 @@
 (ns simple.odoyle
-  (:require [odoyle.rules :as o]))
+  (:require [jodoyle.core :as o]))
 
 (def initial-session
   (reduce o/add-rule (o/->session)
