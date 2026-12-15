@@ -6,36 +6,45 @@ A Rete rules engine for Jank and Clojure, derived from
 
 ## Use from another Jank project
 
-With a sibling checkout, put this in your application's `deps.edn`.
+Install Jank and the Clojure CLI. To use [v0.1.0](https://github.com/wambat/jodoyle/tree/v0.1.0),
+put this in your application's [deps.edn](examples/consumer/deps.edn).
 
 ```clojure
 {:paths ["src"]
- :deps {jodoyle/jodoyle {:local/root "../jodoyle"}}}
+ :deps {io.github.wambat/jodoyle
+        {:git/tag "v0.1.0"
+         :git/sha "187d18e68236e0cd6f39b2518f799e28060c77b9"}}}
 ```
 
-To pin a release, replace the local coordinate with a Git URL and the full
-commit SHA from `git -C ../jodoyle rev-parse 'v0.1.0^{commit}'`.
-Substitute your absolute repository path and SHA below. A Git server URL
-works once the same release has been pushed there.
+Clojure CLI resolves `io.github.wambat/jodoyle` to
+`https://github.com/wambat/jodoyle.git`. The SHA pins the commit behind the tag.
+The first run needs network access. Create `src/main.jank` with this content.
 
 ```clojure
-{:paths ["src"]
- :deps {jodoyle/jodoyle {:git/url "file:///absolute/path/to/jodoyle"
-                         :git/tag "v0.1.0"
-                         :git/sha "<full-commit-sha>"}}}
+(require '[jodoyle.core :as jo])
+(println jo/version)
 ```
 
-Use `(require '[jodoyle.core :as jo])` in your application.
-The [example](examples/consumer/src/main.jank) uses two rules to apply a discount.
-From the application directory, resolve dependencies with Clojure CLI and run Jank.
+Run the following command from the directory containing `deps.edn`.
+The minimal example prints `0.1.0`.
 
 ```sh
 jank --module-path "$(clojure -Spath)" run src/main.jank
 ```
 
-To try the included example, run the command in `examples/consumer`.
-To test both dependency forms from a temporary project, run
-`sh scripts/check-consumer.sh v0.1.0` from a tagged checkout.
+The [sample application](examples/consumer/src/main.jank) uses two rules to apply a
+discount. Run the same command in `examples/consumer` to see
+`JODoyle 0.1.0 [{:id 1, :percent 10}]`.
+
+For local development with a sibling checkout, use this alternative `deps.edn`.
+
+```clojure
+{:paths ["src"]
+ :deps {io.github.wambat/jodoyle {:local/root "../jodoyle"}}}
+```
+
+Run `sh scripts/check-consumer.sh v0.1.0` from the repository root to verify
+the GitHub release with a fresh Git cache and then test the local checkout.
 
 The tutorial below adapts the upstream documentation. Jank uses its own
 rule parser. The Spec integration section applies to Clojure.

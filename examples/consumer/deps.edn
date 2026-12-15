@@ -1,2 +1,4 @@
 {:paths ["src"]
- :deps {jodoyle/jodoyle {:local/root "../.."}}}
+ :deps {io.github.wambat/jodoyle
+        {:git/tag "v0.1.0"
+         :git/sha "187d18e68236e0cd6f39b2518f799e28060c77b9"}}}

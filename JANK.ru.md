@@ -2,45 +2,50 @@
 
 ## Подключение из другого проекта
 
-Для разработки разместите JODoyle рядом с приложением и добавьте зависимость
-в файл `deps.edn` приложения.
+Установите Jank и Clojure CLI. Для подключения [v0.1.0](https://github.com/wambat/jodoyle/tree/v0.1.0)
+добавьте в [deps.edn](examples/consumer/deps.edn) приложения следующую зависимость.
 
 ```clojure
 {:paths ["src"]
- :deps {jodoyle/jodoyle {:local/root "../jodoyle"}}}
+ :deps {io.github.wambat/jodoyle
+        {:git/tag "v0.1.0"
+         :git/sha "187d18e68236e0cd6f39b2518f799e28060c77b9"}}}
 ```
 
-Для фиксированной версии получите SHA коммита командой
-`git -C ../jodoyle rev-parse 'v0.1.0^{commit}'`. В следующем примере замените
-абсолютный путь и SHA своими значениями. Для работы на других машинах
-укажите URL репозитория, где опубликованы коммит и тег JODoyle.
+По имени `io.github.wambat/jodoyle` Clojure CLI определяет адрес
+`https://github.com/wambat/jodoyle.git`. SHA фиксирует коммит, на который
+указывает тег. При первом запуске нужен доступ к сети.
 
-```clojure
-{:paths ["src"]
- :deps {jodoyle/jodoyle {:git/url "file:///путь/к/jodoyle"
-                         :git/tag "v0.1.0"
-                         :git/sha "<полный-SHA-коммита>"}}}
-```
-
-Импортируйте библиотеку в `src/main.jank`. При переходе со старого порта
-замените `odoyle.rules` на `jodoyle.core`. Псевдоним можно сохранить.
+Создайте `src/main.jank`. При переходе со старого порта замените
+`odoyle.rules` на `jodoyle.core`. Псевдоним можно сохранить.
 
 ```clojure
 (require '[jodoyle.core :as jo])
 (println jo/version)
 ```
 
-Clojure CLI вычисляет пути зависимостей, а Jank запускает приложение.
-Выполните из каталога приложения, где находится `deps.edn`.
+В каталоге с `deps.edn` выполните команду ниже. Clojure CLI подготовит
+пути зависимостей, а Jank запустит приложение и выведет `0.1.0`.
 
 ```sh
 jank --module-path "$(clojure -Spath)" run src/main.jank
 ```
 
-[Готовый проект](examples/consumer/src/main.jank) можно запустить этой
-командой из `examples/consumer`. Для проверки обеих форм подключения
-из отдельной папки запустите `sh scripts/check-consumer.sh v0.1.0`
-из корня репозитория с тегом релиза.
+В [готовом приложении](examples/consumer/src/main.jank) два правила вычисляют скидку.
+Из каталога `examples/consumer` запустите ту же команду. Ожидаемый результат
+`JODoyle 0.1.0 [{:id 1, :percent 10}]`.
+
+Для разработки с локальной копией библиотеки в соседнем каталоге
+используйте такой вариант `deps.edn`.
+
+```clojure
+{:paths ["src"]
+ :deps {io.github.wambat/jodoyle {:local/root "../jodoyle"}}}
+```
+
+Из корня репозитория запустите `sh scripts/check-consumer.sh v0.1.0`.
+Скрипт создаёт отдельный проект, проверяет релиз с GitHub с пустым Git-кешем
+и повторяет запуск с локальной зависимостью.
 
 ## Запуск тестов
 
