@@ -1,0 +1,82 @@
+(require '[odoyle.rules :as o])
+
+(defn check [expected actual]
+  (when-not (= expected actual)
+    (throw (ex-info (str "Expected " expected ", got " actual) {}))))
+
+(def base
+  (-> (o/->session)
+      (o/add-rule (o/->rule :demo/adult
+                    {:what '[[id :person/name n] [id :person/age age]]
+                     :when (fn [_ m] (>= (:age m) 18))
+                     :then (fn [_ m] (o/insert! (:id m) :person/adult true))}))
+      (o/add-rule (o/->rule :demo/result {:what '[[id :person/adult true]]}))
+      (o/insert 1 {:person/name "Ada" :person/age 17})
+      (o/insert [2 :person/age 30])))
+
+(check [] (o/query-all base :demo/adult))
+(def updated (o/insert base 1 :person/age 18))
+(check [{:id 1 :n "Ada" :age 18}] (o/query-all updated :demo/adult))
+(check [] (o/query-all base :demo/adult))
+(def fired (o/fire-rules updated))
+(check [{:id 1}] (o/query-all fired :demo/result))
+(check true (o/contains? fired 1 :person/adult))
+(check [] (o/query-all (o/retract fired 1 :person/name) :demo/adult))
+(check [] (o/query-all (o/insert fired 1 :person/age 16) :demo/adult))
+
+(def rules
+  (o/ruleset
+    {:demo/double [:what [id :demo/input x]
+                   :when (pos? x)
+                   :then (o/insert! id :demo/output (* 2 x))]
+     :demo/output [:what [id :demo/output y]]}))
+(check [{:id 3 :y 42}]
+       (-> (reduce o/add-rule (o/->session) rules)
+           (o/insert 3 :demo/input 21)
+           o/fire-rules
+           (o/query-all :demo/output)))
+
+(def calls (atom []))
+(def pending
+  (-> (reduce o/add-rule (o/->session)
+        (o/ruleset
+          {:demo/log [:what [id :demo/item x]
+                      :then (swap! calls conj x)
+                      :then-finally (swap! calls conj :done)]}))
+      (o/insert 1 :demo/item 10)
+      (o/insert 2 :demo/item 10)))
+(o/fire-rules (o/remove-rule pending :demo/log))
+(check [] @calls)
+(o/fire-rules pending)
+(check [10 10 :done] @calls)
+;; Indexed attribute lookup must coexist with id, value and wildcard roots.
+(def mixed
+  (reduce o/add-rule (o/->session)
+    (o/ruleset
+      {:idx/all [:what [id attr v]]
+       :idx/by-id [:what [1 a v]]
+       :idx/by-value [:what [id a :ok]]
+       :idx/by-attr [:what [id :idx/status :ok]]})))
+(def hit (o/insert mixed 1 :idx/status :ok))
+(doseq [rule [:idx/all :idx/by-id :idx/by-value :idx/by-attr]]
+  (check 1 (count (o/query-all hit rule))))
+(def changed (o/insert hit 1 :idx/status :off))
+(check [] (o/query-all changed :idx/by-value))
+(check [] (o/query-all changed :idx/by-attr))
+(check [{:id 1 :attr :idx/status :v :off}] (o/query-all changed :idx/all))
+
+;; A shared id determines the entire prefix, including when it is false.
+(def chain
+  (-> (reduce o/add-rule (o/->session)
+        (o/ruleset {:idx/chain [:what [id :idx/a x] [id :idx/b y] [id :idx/c x]]}))
+      (as-> s (reduce (fn [acc i] (o/insert acc i :idx/a 1)) s (range 20)))
+      (as-> s (reduce (fn [acc i] (o/insert acc i :idx/b 2)) s (range 20)))
+      (o/insert false :idx/a 1)
+      (o/insert 2 :idx/a 1)
+      (o/insert false :idx/b 2)
+      (o/insert false :idx/c 1)))
+(check [{:id false :x 1 :y 2}] (o/query-all chain :idx/chain))
+(check [] (o/query-all (o/insert chain false :idx/c 3) :idx/chain))
+(check [] (o/query-all (o/retract chain false :idx/b) :idx/chain))
+(check [{:id false :x 1 :y 2}] (o/query-all chain :idx/chain))
+(println "Jank smoke tests passed")

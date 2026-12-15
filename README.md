@@ -1,5 +1,7 @@
 [![Clojars Project](https://img.shields.io/clojars/v/net.sekao/odoyle-rules.svg)](https://clojars.org/net.sekao/odoyle-rules)
 
+[Jank port · Документация на русском](JANK.ru.md)
+
 <p align="center">
   <a href="https://www.youtube.com/watch?v=sz_LTHhIGsc"><img src="odoylerules.jpg" width="175" ></a>
 </p>
@@ -730,6 +732,7 @@ For example, you may want to create getter rules for a variety of different thin
 * Install [the Clojure CLI tool](https://clojure.org/guides/getting_started#_clojure_installer_and_cli_tools)
 * To run the examples in this README: `clj -M:dev`
 * To run the tests: `clj -M:test`
+* To compare O’Doyle on Jank and the JVM, run `jank --module-path src:bench-src run compare.cljc` and `clojure -M:compare` separately. Each prints median times in milliseconds after two warm-ups.
 * To run a benchmark: `clj -M:bench dungeon`
 * To install the release version: `clj -M:prod install`
 

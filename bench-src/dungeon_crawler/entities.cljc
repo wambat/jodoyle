@@ -1,4 +1,5 @@
-(ns dungeon-crawler.entities)
+(ns dungeon-crawler.entities
+  (:require [inputs :as inputs]))
 
 (def directions [:w :nw :n :ne
                  :e :se :s :sw])
@@ -28,13 +29,13 @@
            ::damage 2}
    :path "characters/ogre.png"
    :mask-size 256
-   :instances (->> spawn-points shuffle (take 30))}
+   :instances (->> spawn-points inputs/permute (take 30))}
   {:attrs {::kind :elemental
            ::health 6
            ::damage 1}
    :path "characters/elemental.png"
    :mask-size 256
-   :instances (->> spawn-points shuffle (take 30))}])
+   :instances (->> spawn-points inputs/permute (take 30))}])
 
 (defn ->entity [{:keys [attrs mask-size]} {:keys [x y]}]
   (merge attrs

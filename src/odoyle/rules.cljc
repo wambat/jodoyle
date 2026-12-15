@@ -1,6 +1,6 @@
 (ns odoyle.rules
-  (:require [clojure.spec.alpha :as s]
-            [expound.alpha :as expound]
+  (:require #?@(:jank [] :default [[clojure.spec.alpha :as s]
+                                   [expound.alpha :as expound]])
             [clojure.string :as str])
   #?(:cljs
       (:require-macros [odoyle.rules :refer [ruleset]]))
@@ -8,6 +8,7 @@
 
 ;; parsing
 
+#?(:jank nil :default (do
 (s/def ::id any?)
 (s/def ::attr qualified-keyword?)
 (s/def ::value any?)
@@ -46,9 +47,10 @@
                                     :odoyle.rules.dynamic-rule/then-finally]))
 (defn parse [spec content]
   (let [res (s/conform spec content)]
-    (if (= ::s/invalid res)
+    (if (= :clojure.spec.alpha/invalid res)
       (throw (ex-info (expound/expound-str spec content) {}))
       res)))
+))
 
 (def ^{:dynamic true
        :doc "Provides the current value of the session from inside a :then or :then-finally block.
@@ -62,6 +64,7 @@ This is no longer necessary, because it is accessible via `match` directly."}
 
 ;; private
 
+#?(:jank nil :default (do
 (defrecord Fact [id attr value])
 (defrecord Token [fact ;; Fact
                   kind ;; :insert, :retract, :update
@@ -122,6 +125,63 @@ This is no longer necessary, because it is accessible via `match` directly."}
                     then-queue ;; set of (MemoryNode id, id+attrs) that need executed
                     then-finally-queue ;; set of MemoryNode ids that need executed
                     ])
+))
+
+#?(:jank
+   (do
+     (defn ->Fact [id attr value] {:id id :attr attr :value value})
+     (defn ->Token [fact kind old] {:fact fact :kind kind :old-fact old})
+     (defn ->Binding [field sym k] {:field field :sym sym :key k})
+     (defn ->Match [vars enabled] {:vars vars :enabled enabled})
+     (defn ->Rule [n conditions what pred then finally-fn]
+       {:name n :conditions conditions :what-fn what :when-fn pred
+        :then-fn then :then-finally-fn finally-fn})
+     (def map->AlphaNode identity)
+     (def map->MemoryNode identity)
+     (def map->JoinNode identity)
+     (def map->Condition identity)
+     (def map->Session identity)
+
+     (defn- field-spec [x] [(if (symbol? x) :binding :value) x])
+     (defn- parse-tuple [tuple]
+       (when-not (sequential? tuple)
+         (throw (ex-info "Expected a :what tuple" {:tuple tuple})))
+       (let [[id attr value opts] tuple
+             trigger (:then opts)]
+         (when-not (and (<= 3 (count tuple) 4)
+                        (or (symbol? attr) (qualified-keyword? attr))
+                        (or (= 3 (count tuple)) (map? opts))
+                        (or (not (clojure.core/contains? opts :then))
+                            (boolean? trigger) (symbol? trigger) (fn? trigger)))
+           (throw (ex-info "Invalid :what tuple" {:tuple tuple})))
+         {:id (field-spec id) :attr (field-spec attr) :value (field-spec value)
+          :opts (if (clojure.core/contains? opts :then)
+                  (update opts :then #(vector (if (boolean? %) :bool :func) %))
+                  opts)}))
+     (defn- parse-blocks [[rule-name forms]]
+       (when-not (and (qualified-keyword? rule-name) (sequential? forms) (seq forms))
+         (throw (ex-info "Invalid rule" {:rule rule-name})))
+       (loop [remaining (seq forms) headers [:what :when :then :then-finally] result {}]
+         (if remaining
+           (let [header (first remaining)
+                 allowed (drop-while #(not= header %) headers)
+                 [body tail] (split-with (complement keyword?) (next remaining))]
+             (when-not (and (seq allowed) (seq body) (or (seq result) (= header :what)))
+               (throw (ex-info "Invalid rule block" {:rule rule-name :header header})))
+             (recur (seq tail) (next allowed)
+                    (assoc result (keyword (str (name header) "-block"))
+                           {:body (if (= header :what) (mapv parse-tuple body) body)})))
+           [rule-name result])))
+     (defn- parse [spec rule]
+       (if (= spec ::rules)
+         (mapv parse-blocks rule)
+         (do
+           (doseq [k [:when :then :then-finally]]
+             (when (and (clojure.core/contains? rule k) (not (fn? (get rule k))))
+               (throw (ex-info "Expected a rule function" {:key k}))))
+           (when-not (and (sequential? (:what rule)) (seq (:what rule)))
+             (throw (ex-info "Expected a non-empty :what block" {})))
+           (update rule :what #(mapv parse-tuple %)))))))
 
 (defn- add-to-condition [condition field [kind value]]
   (case kind
@@ -202,7 +262,7 @@ This is no longer necessary, because it is accessible via `match` directly."}
 
 (defn- is-ancestor [session node-id1 node-id2]
   (loop [node-id node-id2]
-    (if-let [parent-id (:parent-id (get-in session [:beta-nodes node-id]))]
+    (if-let [parent-id (:parent-id (get (:beta-nodes session) node-id))]
       (if (= node-id1 parent-id)
         1
         (recur parent-id))
@@ -290,9 +350,31 @@ This is no longer necessary, because it is accessible via `match` directly."}
 
 (declare left-activate-memory-node)
 
+#?(:jank
+   (do
+     ;; Fixed-depth updates in the activation loop avoid path vectors and
+     ;; variadic update-in. Keep all nodes and sessions persistent.
+     (defn- set-node-field [session id field value]
+       (let [nodes (:beta-nodes session)
+             node (cpp/jank.runtime.get nodes id)
+             updated (cpp/jank.runtime.assoc node field value)]
+         (cpp/jank.runtime.assoc session :beta-nodes
+           (cpp/jank.runtime.assoc nodes id updated))))
+
+     (defn- save-match [session node keys match]
+       (let [matches (cpp/jank.runtime.assoc (:matches node) keys match)]
+         (set-node-field session (:id node) :matches matches)))
+
+     (defn- remember-fact [session parent-id pair]
+       (let [parent (cpp/jank.runtime.get (:beta-nodes session) parent-id)
+             pairs (:old-id-attrs parent)]
+         (if (clojure.core/contains? pairs pair)
+           session
+           (set-node-field session parent-id :old-id-attrs (conj pairs pair)))))))
+
 (defn- left-activate-join-node
   ([session node-id id+attrs vars token]
-   (let [join-node (get-in session [:beta-nodes node-id])
+   (let [join-node (get (:beta-nodes session) node-id)
          alpha-node (get-in session (:alpha-node-path join-node))]
      ;; SHORTCUT: if we know the id, only loop over alpha facts with that id
      (if-let [id (some->> join-node :id-key (get vars))]
@@ -323,7 +405,7 @@ This is no longer necessary, because it is accessible via `match` directly."}
 
 (defn- left-activate-memory-node [session node-id id+attrs vars {:keys [kind] :as token} new?]
   (let [node-path [:beta-nodes node-id]
-        node (get-in session node-path)
+        node (get (:beta-nodes session) node-id)
         ;; if this insert/update fact is new
         ;; and the condition doesn't have {:then false}
         ;; let the leaf node trigger
@@ -358,9 +440,10 @@ This is no longer necessary, because it is accessible via `match` directly."}
                   (do
                     (when *triggered-node-ids* ;; this is only used to improve errors. see `fire-rules`
                       (vswap! *triggered-node-ids* conj (:leaf-node-id node)))
-                    (assoc-in session [:beta-nodes (:leaf-node-id node) :trigger] true))
+                    #?(:jank (set-node-field session (:leaf-node-id node) :trigger true)
+                       :default (assoc-in session [:beta-nodes (:leaf-node-id node) :trigger] true)))
                   session)
-        node (get-in session node-path) ;; get node again since trigger may have updated
+        node (get (:beta-nodes session) node-id) ;; get node again since trigger may have updated
         leaf-node? (= (:id node) (:leaf-node-id node))
         ;; whether the matches in this node should
         ;; return in query results
@@ -376,8 +459,9 @@ This is no longer necessary, because it is accessible via `match` directly."}
         session (case kind
                   (:insert :update)
                   (as-> session $
-                        (update-in $ node-path assoc-in [:matches id+attrs]
-                                   (->Match vars enabled?))
+                        #?(:jank (save-match $ node id+attrs (->Match vars enabled?))
+                           :default (update-in $ node-path assoc-in [:matches id+attrs]
+                                               (->Match vars enabled?)))
                         (if (and leaf-node? (:trigger node))
                           (cond-> $
                                   (:then-fn node)
@@ -385,8 +469,9 @@ This is no longer necessary, because it is accessible via `match` directly."}
                                   (:then-finally-fn node)
                                   (update :then-finally-queue conj node-id))
                           $)
-                        (update-in $ [:beta-nodes (:parent-id node) :old-id-attrs]
-                                   conj id+attr))
+                        #?(:jank (remember-fact $ (:parent-id node) id+attr)
+                           :default (update-in $ [:beta-nodes (:parent-id node) :old-id-attrs]
+                                               conj id+attr)))
                   :retract
                   (as-> session $
                         (update-in $ node-path update :matches dissoc id+attrs)
@@ -399,23 +484,66 @@ This is no longer necessary, because it is accessible via `match` directly."}
       (left-activate-join-node session join-node-id id+attrs vars token)
       session)))
 
+#?(:jank
+   (defn- index-joins [session]
+     ;; A prefix [id :a ...] [id :b ...] has at most one match per id.
+     ;; Reuse the memory node's existing [[id :a] [id :b]] key.
+     (loop [s session ids (seq (:join-node-ids session)) prefix [] binding-key nil]
+       (if-let [node-id (first ids)]
+         (let [node (get (:beta-nodes s) node-id)
+               k (:id-key node)
+               attr (some #(when (= :attr (:test-field %)) (:test-value %))
+                          (:nodes (:condition node)))]
+           (if (and k (or (empty? prefix) (= k binding-key)))
+             (let [s (if (seq prefix)
+                       (assoc-in s [:beta-nodes node-id :prefix-attrs] prefix)
+                       s)]
+               (if attr (recur s (next ids) (conj prefix attr) k) s))
+             s))
+         s))))
+
 (defn- right-activate-join-node [session node-id id+attr {:keys [fact] :as token}]
-  (let [{:keys [condition child-id id-key] :as node} (get-in session [:beta-nodes node-id])]
+  (let [{:keys [condition child-id id-key] :as node} (get (:beta-nodes session) node-id)]
     (if-let [parent-id (:parent-id node)]
-      (reduce-kv
-        (fn [session id+attrs {existing-vars :vars}]
-          ;; SHORTCUT: if we know the id, compare it with the token right away
-          (if (some->> id-key (get existing-vars) (not= (:id fact)))
-            session
-            (if-let [vars (get-vars-from-fact existing-vars condition fact)]
-              (left-activate-memory-node session child-id (conj id+attrs id+attr) vars token true)
-              session)))
-        session
-        (get-in session [:beta-nodes parent-id :matches]))
+      (let [matches (:matches (get (:beta-nodes session) parent-id))
+            activate (fn [s keys match]
+                       (let [existing (:vars match)]
+                         (if (some->> id-key (get existing) (not= (:id fact)))
+                           s
+                           (if-let [vars (get-vars-from-fact existing condition fact)]
+                             (left-activate-memory-node s child-id (conj keys id+attr) vars token true)
+                             s))))]
+        ;; Building a composite key costs more than scanning small memories.
+        (if-let [attrs (when (> (count matches) 16) (:prefix-attrs node))]
+          (let [id (:id fact)
+                keys (mapv (fn [attr] [id attr]) attrs)]
+            (if-let [match (get matches keys)]
+              (activate session keys match)
+              session))
+          (reduce-kv activate session matches)))
       ;; root node
       (if-let [vars (get-vars-from-fact {} condition fact)]
         (left-activate-memory-node session child-id [id+attr] vars token true)
         session))))
+
+#?(:jank
+   (defn- replace-fact [session path id attr old-fact fact]
+     ;; A path is [:alpha-node :children i ...]. Walk it by index so
+     ;; replacing a fact allocates no intermediate key sequences.
+     (letfn [(replace-at [node offset]
+               (if (= offset (count path))
+                 (let [facts (:facts node)
+                       row (cpp/jank.runtime.get facts id)]
+                   (assert (= old-fact (cpp/jank.runtime.get row attr)))
+                   (cpp/jank.runtime.assoc node :facts
+                     (cpp/jank.runtime.assoc facts id
+                       (cpp/jank.runtime.assoc row attr fact))))
+                 (let [children (:children node)
+                       i (nth path (inc offset))
+                       child (replace-at (nth children i) (+ offset 2))]
+                   (cpp/jank.runtime.assoc node :children
+                     (cpp/jank.runtime.assoc children i child)))))]
+       (cpp/jank.runtime.assoc session :alpha-node (replace-at (:alpha-node session) 1)))))
 
 (defn- right-activate-alpha-node [session node-path {:keys [fact kind old-fact] :as token}]
   (let [[id attr :as id+attr] (get-id-attr fact)]
@@ -441,15 +569,16 @@ This is no longer necessary, because it is accessible via `match` directly."}
                               (assoc nodes id+attr node-paths)
                               (dissoc nodes id+attr))))))
             :update
-            (-> $
-                (update-in node-path update-in [:facts id attr]
-                           (fn [existing-old-fact]
-                             (assert (= old-fact existing-old-fact))
-                             fact))))
+            #?(:jank (replace-fact $ node-path id attr old-fact fact)
+               :default
+               (update-in $ node-path update-in [:facts id attr]
+                          (fn [existing-old-fact]
+                            (assert (= old-fact existing-old-fact))
+                            fact))))
           (reduce
             (fn [session child-id]
               (if (and (= :update kind)
-                       (get-in session [:beta-nodes child-id :disable-fast-updates]))
+                       (:disable-fast-updates (get (:beta-nodes session) child-id)))
                 (-> session
                     (right-activate-join-node child-id id+attr (->Token old-fact :retract nil))
                     (right-activate-join-node child-id id+attr (->Token fact :insert old-fact)))
@@ -457,42 +586,48 @@ This is no longer necessary, because it is accessible via `match` directly."}
             $
             (:successors (get-in session node-path))))))
 
-(defn- get-alpha-nodes-for-fact [session alpha-node id attr value root?]
-  (if root?
-    (reduce
-      (fn [nodes child]
-        (into nodes (get-alpha-nodes-for-fact session child id attr value false)))
-      ;; if the root node has successors, that means
-      ;; at least one condition had binding symbols
-      ;; in all three columns. in that case, add the
-      ;; root node to the nodes we are returning,
-      ;; because all incoming facts must go through it.
-      (if (seq (:successors alpha-node))
-        #{(:path alpha-node)}
-        #{})
-      (:children alpha-node))
-    (let [test-value (case (:test-field alpha-node)
-                       :id id
-                       :attr attr
-                       :value value)]
-      (when (= test-value (:test-value alpha-node))
-        (reduce
-          (fn [nodes child]
-            (into nodes (get-alpha-nodes-for-fact session child id attr value false)))
-          #{(:path alpha-node)}
-          (:children alpha-node))))))
+#?(:jank
+   (defn- index-alpha-root [root]
+     ;; Child indexes stay valid when facts change. A literal attribute
+     ;; selects at most one child, while id/value tests still need checking.
+     (reduce-kv
+       (fn [root i child]
+         (if (= :attr (:test-field child))
+           (assoc-in root [:by-attr (:test-value child)] i)
+           (update root :other-tests conj i)))
+       (assoc root :by-attr {} :other-tests [])
+       (:children root))))
+
+(defn- matching-paths [paths node id attr value]
+  (let [actual (case (:test-field node) :id id :attr attr :value value)]
+    (if (= actual (:test-value node))
+      (reduce (fn [acc child] (matching-paths acc child id attr value))
+              (conj paths (:path node)) (:children node))
+      paths)))
+
+(defn- alpha-paths [root id attr value]
+  (let [paths (if (seq (:successors root)) #{(:path root)} #{})
+        children (:children root)]
+    #?(:jank
+       (let [i (get (:by-attr root) attr)
+             paths (if i (matching-paths paths (nth children i) id attr value) paths)]
+         (reduce (fn [acc j] (matching-paths acc (nth children j) id attr value))
+                 paths (:other-tests root)))
+       :default
+       (reduce (fn [acc child] (matching-paths acc child id attr value))
+               paths children))))
 
 (defn- upsert-fact [session id attr value node-paths]
   (let [id+attr [id attr]
         fact (->Fact id attr value)]
-    (if-let [existing-node-paths (get-in session [:id-attr-nodes id+attr])]
+    (if-let [existing-node-paths (get (:id-attr-nodes session) id+attr)]
       (as-> session $
             ;; retract any facts from nodes that the new fact wasn't inserted in
             (reduce
               (fn [session node-path]
                 (if (not (clojure.core/contains? node-paths node-path))
                   (let [node (get-in session node-path)
-                        old-fact (get-in node [:facts id attr])]
+                        old-fact (get (get (:facts node) id) attr)]
                     (assert old-fact)
                     (right-activate-alpha-node session node-path (->Token old-fact :retract nil)))
                   session))
@@ -503,7 +638,7 @@ This is no longer necessary, because it is accessible via `match` directly."}
               (fn [session node-path]
                 (if (clojure.core/contains? existing-node-paths node-path)
                   (let [node (get-in session node-path)
-                        old-fact (get-in node [:facts id attr])]
+                        old-fact (get (get (:facts node) id) attr)]
                     (assert old-fact)
                     (right-activate-alpha-node session node-path (->Token fact :update old-fact)))
                   (right-activate-alpha-node session node-path (->Token fact :insert nil))))
@@ -567,11 +702,13 @@ This is no longer necessary, because it is accessible via `match` directly."}
 
 ;; public
 
+#?(:jank nil :default (do
 (s/def ::recursion-limit (s/nilable nat-int?))
 
 (s/fdef fire-rules
   :args (s/cat :session ::session
                :opts (s/? (s/keys :opt-un [::recursion-limit]))))
+))
 
 (defn fire-rules
   "Fires :then and :then-finally blocks for any rules whose matches have been updated.
@@ -643,9 +780,10 @@ This is no longer necessary, because it is accessible via `match` directly."}
            (fire-rules session opts)))
        session))))
 
-(s/fdef add-rule
-  :args (s/cat :session ::session
-               :rule #(instance? Rule %)))
+#?(:jank nil :default
+   (s/fdef add-rule
+     :args (s/cat :session ::session
+                  :rule #(instance? Rule %))))
 
 (defn add-rule
   "Adds a rule to the given session."
@@ -699,6 +837,7 @@ This is no longer necessary, because it is accessible via `match` directly."}
                         session
                         (:join-node-ids session))]
     (-> session
+        #?@(:jank [(update :alpha-node index-alpha-root) index-joins])
         (assoc-in [:beta-nodes leaf-node-id :when-fn] (:when-fn rule))
         (assoc-in [:beta-nodes leaf-node-id :then-fn] (:then-fn rule))
         (assoc-in [:beta-nodes leaf-node-id :then-finally-fn] (:then-finally-fn rule))
@@ -707,9 +846,10 @@ This is no longer necessary, because it is accessible via `match` directly."}
         ;; assoc'ed by add-condition
         (dissoc :mem-node-ids :join-node-ids :bindings))))
 
-(s/fdef remove-rule
-  :args (s/cat :session ::session
-               :rule-name qualified-keyword?))
+#?(:jank nil :default
+   (s/fdef remove-rule
+     :args (s/cat :session ::session
+                  :rule-name qualified-keyword?)))
 
 (defn remove-rule
   "Removes a rule from the given session."
@@ -718,9 +858,9 @@ This is no longer necessary, because it is accessible via `match` directly."}
     (-> (loop [session session
                node-id node-id]
           (if node-id
-            (let [node (get-in session [:beta-nodes node-id])
+            (let [node (get (:beta-nodes session) node-id)
                   session (update session :beta-nodes dissoc node-id)]
-              (if (instance? JoinNode node)
+              (if #?(:jank (some? (:alpha-node-path node)) :default (instance? JoinNode node))
                 (-> session
                     (update-in (:alpha-node-path node)
                                (fn [alpha-node]
@@ -742,7 +882,7 @@ This is no longer necessary, because it is accessible via `match` directly."}
         (update :then-finally-queue disj node-id))
     (throw (ex-info (str rule-name " does not exist in session") {}))))
 
-#?(:clj
+#?(:cljs nil :default
  (defmacro ruleset
   "Returns a vector of rules after transforming the given map."
   [rules]
@@ -778,6 +918,7 @@ This is no longer necessary, because it is accessible via `match` directly."}
      :then-queue #{}
      :then-finally-queue #{}}))
 
+#?(:jank nil :default (do
 (s/def ::session #(instance? Session %))
 
 (s/def ::insert-args
@@ -797,7 +938,7 @@ This is no longer necessary, because it is accessible via `match` directly."}
    (check-insert-spec attr value))
   ([attr value]
    (if-let [spec (s/get-spec attr)]
-     (when (= ::s/invalid (s/conform spec value))
+     (when (= :clojure.spec.alpha/invalid (s/conform spec value))
        (throw (ex-info (str "Error when checking attribute " attr "\n\n"
                             (expound/expound-str spec value))
                        {})))
@@ -817,6 +958,7 @@ This is no longer necessary, because it is accessible via `match` directly."}
 
 (s/fdef insert
   :args (s/and ::insert-args insert-conformer))
+))
 
 (defn insert
   "Inserts a fact into the session. Can optionally insert multiple facts with the same id.
@@ -829,9 +971,10 @@ This is no longer necessary, because it is accessible via `match` directly."}
                 (insert session id attr value))
               session attr->value))
   ([session id attr value]
-   (->> (get-alpha-nodes-for-fact session (:alpha-node session) id attr value true)
+   (->> (alpha-paths (:alpha-node session) id attr value)
         (upsert-fact session id attr value))))
 
+#?(:jank nil :default (do
 (s/def ::insert!-args
   (s/or
     :batch (s/cat :id ::id
@@ -842,6 +985,7 @@ This is no longer necessary, because it is accessible via `match` directly."}
 
 (s/fdef insert!
   :args ::insert!-args)
+))
 
 (defn insert!
   "Equivalent to:
@@ -856,26 +1000,28 @@ This is no longer necessary, because it is accessible via `match` directly."}
      (vswap! *mutable-session* insert id attr value)
      (throw (ex-info "This function must be called in a :then or :then-finally block" {})))))
 
-(s/fdef retract
-  :args (s/cat :session ::session, :id ::id, :attr ::attr))
+#?(:jank nil :default
+   (s/fdef retract
+     :args (s/cat :session ::session, :id ::id, :attr ::attr)))
 
 (defn retract
   "Retracts the fact with the given id + attr combo."
   [session id attr]
   (let [id+attr [id attr]
-        node-paths (get-in session [:id-attr-nodes id+attr])]
+        node-paths (get (:id-attr-nodes session) id+attr)]
     (when-not node-paths
       (throw (ex-info (str id+attr " not in session") {})))
     (reduce
       (fn [session node-path]
         (let [node (get-in session node-path)
-              fact (get-in node [:facts id attr])]
+              fact (get (get (:facts node) id) attr)]
           (right-activate-alpha-node session node-path (->Token fact :retract nil))))
       session
       node-paths)))
 
-(s/fdef retract!
-  :args (s/cat :id ::id, :attr ::attr))
+#?(:jank nil :default
+   (s/fdef retract!
+     :args (s/cat :id ::id, :attr ::attr)))
 
 (defn retract!
   "Equivalent to:
@@ -886,8 +1032,9 @@ This is no longer necessary, because it is accessible via `match` directly."}
     (vswap! *mutable-session* retract id attr)
     (throw (ex-info "This function must be called in a :then or :then-finally block" {}))))
 
-(s/fdef query-all
-  :args (s/cat :session ::session, :rule-name (s/? qualified-keyword?)))
+#?(:jank nil :default
+   (s/fdef query-all
+     :args (s/cat :session ::session, :rule-name (s/? qualified-keyword?))))
 
 (defn query-all
   "When called with just a session, returns a vector of all inserted facts.
@@ -902,16 +1049,16 @@ This is no longer necessary, because it is accessible via `match` directly."}
    (let [rule-id (or (get-in session [:rule-name->node-id rule-name])
                      (throw (ex-info (str rule-name " not in session") {})))
          rule (get-in session [:beta-nodes rule-id])]
-     (reduce-kv
-       (fn [v _ {:keys [vars enabled]}]
-         (if enabled
-           (conj v vars)
-           v))
-       []
-       (:matches rule)))))
+     (persistent!
+       (reduce-kv
+         (fn [v _ match]
+           (if (:enabled match) (conj! v (:vars match)) v))
+         (transient [])
+         (:matches rule))))))
 
-(s/fdef reset!
-  :args (s/cat :new-session ::session))
+#?(:jank nil :default
+   (s/fdef reset!
+     :args (s/cat :new-session ::session)))
 
 (defn reset!
   "Mutates the session from a :then or :then-finally block."
@@ -922,17 +1069,19 @@ This is no longer necessary, because it is accessible via `match` directly."}
       (throw (ex-info "You may only call `reset!` once in a :then or :then-finally block" {})))
     (throw (ex-info "You may only call `reset!` in a :then or :then-finally block" {}))))
 
-(s/fdef contains?
-  :args (s/cat :session ::session, :id ::id, :attr ::attr))
+#?(:jank nil :default
+   (s/fdef contains?
+     :args (s/cat :session ::session, :id ::id, :attr ::attr)))
 
 (defn contains?
   "Returns true if the session contains a fact with the given id and attribute."
   [session id attr]
   (clojure.core/contains? (:id-attr-nodes session) [id attr]))
 
-(s/fdef wrap-rule
-  :args (s/cat :rule #(instance? Rule %)
-               :rule-fns ::wrap-rule))
+#?(:jank nil :default
+   (s/fdef wrap-rule
+     :args (s/cat :rule #(instance? Rule %)
+                  :rule-fns ::wrap-rule)))
 
 (defn wrap-rule
   "Wraps the functions of a rule so they can be conveniently intercepted

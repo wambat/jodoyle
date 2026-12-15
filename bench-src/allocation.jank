@@ -1,0 +1,11 @@
+(require '[simple.odoyle :as simple]
+         '[todos.odoyle :as todos])
+
+;; GC counter includes allocations reclaimed during the measured interval.
+(doseq [[label run] [[:simple simple/run] [:todos todos/run]]]
+  (run 200)
+  (dotimes [_ 3]
+    (let [before (cpp/GC_get_total_bytes)
+          result (run 1000)
+          bytes (- (cpp/GC_get_total_bytes) before)]
+      (println label :bytes-per-tick (/ bytes 1000.0) :facts (count (:id-attr-nodes result))))))

@@ -1,7 +1,8 @@
 (ns dungeon-crawler.move
   (:require [dungeon-crawler.entities :as e]
-            #?(:clj  [dungeon-crawler.macros-java :refer [math]]
-               :cljs [dungeon-crawler.macros-js :refer-macros [math]])))
+            #?@(:jank []
+                :clj  [[dungeon-crawler.macros-java :refer [math]]]
+                :cljs [[dungeon-crawler.macros-js :refer-macros [math]]])))
 
 (def damping 0.1)
 (def max-velocity 4)
@@ -17,13 +18,17 @@
 (defn decelerate
   [velocity]
   (let [velocity (* velocity deceleration)]
-    (if (< (math abs velocity) damping)
+    (if (< #?(:jank (abs velocity) :default (math abs velocity)) damping)
       0
       velocity)))
 
 (defn calc-distance [x1 y1 x2 y2]
-  (math abs (math sqrt (+ (math pow (- x1 x2) 2)
-                          (math pow (- y1 y2) 2)))))
+  #?(:jank (let [dx (- x1 x2) dy (- y1 y2)]
+             (cpp/std.sqrt (cpp/double (+ (* dx dx) (* dy dy)))))
+     :default (math abs (math sqrt (+ (math pow (- x1 x2) 2)
+                                      (math pow (- y1 y2) 2))))))
+
+(def ^:dynamic *draw* rand-int)
 
 (defn get-enemy-velocity [{:keys [x-velocity y-velocity] :as enemy} player distance-from-player]
   (or (when (> (:health player) 0)
@@ -38,25 +43,21 @@
           (<= distance-from-player min-aggro-distance)
           [0 0]))
       [(if (= 0 x-velocity)
-         (-> (rand-int 3)
+         (-> (*draw* 3)
              (- 1)
              (* max-enemy-velocity))
          x-velocity)
        (if (= 0 y-velocity)
-         (-> (rand-int 3)
+         (-> (*draw* 3)
              (- 1)
              (* max-enemy-velocity))
          y-velocity)]))
 
 (defn get-direction
   [x-velocity y-velocity]
-  (some->> e/velocities
-           (filter (fn [[x y]]
-                     (and (= x (int (math #?(:clj signum :cljs sign) (float x-velocity))))
-                          (= y (int (math #?(:clj signum :cljs sign) (float y-velocity)))))))
-           first
-           (.indexOf e/velocities)
-           (nth e/directions)))
+  (let [direction [(compare x-velocity 0) (compare y-velocity 0)]]
+    (some (fn [[v d]] (when (= direction v) d))
+          (map vector e/velocities e/directions))))
 
 (defn move [x y x-velocity y-velocity delta-time qualified-keys?]
   (let [x-change (-> (* x-velocity delta-time)

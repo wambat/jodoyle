@@ -1,0 +1,28 @@
+(require '[odoyle.rules :as o])
+
+;; Time insertion separately from compilation, rule registration and data setup.
+(defn measure [label session attr n]
+  (dotimes [i 5]
+    (let [start (cpp/jank.runtime.current_time)
+          result (loop [s session k 0]
+                   (if (= k n) s (recur (o/insert s 0 attr k) (inc k))))
+          ms (/ (- (cpp/jank.runtime.current_time) start) 1000000.0)]
+      (when-not (= [{:id 0 :x (dec n)}] (o/query-all result :bench/hit))
+        (throw (ex-info "Unexpected result" {:case label})))
+      (println label i ms))))
+
+(def wide
+  (reduce (fn [s i]
+            (let [k (keyword "bench" (str "field" i))]
+              (o/add-rule s (o/->rule k {:what [['id k 'x]]}))))
+          (o/add-rule (o/->session) (o/->rule :bench/hit {:what '[[id :bench/value x]]}))
+          (range 128)))
+(measure :alpha wide :bench/value 1000)
+
+(def joined
+  (reduce (fn [s i] (o/insert s i :bench/type :active))
+          (o/add-rule (o/->session)
+                      (o/->rule :bench/hit {:what '[[id :bench/type :active]
+                                                     [id :bench/value x]]}))
+          (range 512)))
+(measure :beta joined :bench/value 1000)

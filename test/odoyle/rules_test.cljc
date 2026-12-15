@@ -1,10 +1,10 @@
 (ns odoyle.rules-test
   (:require [clojure.test :refer [deftest is]]
             [odoyle.rules :as o]
-            [clojure.spec.test.alpha :as st]))
+            #?@(:jank [] :default [[clojure.spec.test.alpha :as st]])))
 
-(st/instrument)
-(st/unstrument 'odoyle.rules/insert)
+#?(:jank nil :default (st/instrument))
+#?(:jank nil :default (st/unstrument 'odoyle.rules/insert))
 
 (deftest num-of-conditions-not=-num-of-facts
   (-> (reduce o/add-rule (o/->session)
@@ -755,7 +755,7 @@
          session)))
   ;; make sure it correctly throws an error if a join is made in a
   ;; :what tuple that also uses a custom :then function
-  (is (thrown? #?(:clj Exception :cljs js/Error)
+  (is (thrown-with-msg? #?(:clj Exception :cljs js/Error) #"making a join with the symbol"
                (reduce o/add-rule (o/->session)
                  (o/ruleset
                    {::rule1
@@ -809,7 +809,7 @@
       (o/insert ::alice ::color "red")
       (o/insert ::bob ::color "blue")
       ((fn [session]
-        (is (thrown? #?(:clj Exception :cljs js/Error)
+        (is (thrown-with-msg? #?(:clj Exception :cljs js/Error) #"Recursion limit hit"
                      (o/fire-rules session)))))))
 
 (deftest non-deterministic-behavior
